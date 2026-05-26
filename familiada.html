@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <style>
+        /* STYL MATRIX (EDYCJA) */
+        body { background-color: #000; color: #0f0; font-family: 'Courier New', Courier, monospace; margin: 0; overflow: hidden; }
+        input { background: #000; border: 1px solid #0f0; color: #0f0; padding: 5px; font-family: 'Courier New'; }
+        button { background: #000; color: #0f0; border: 1px solid #0f0; padding: 5px 15px; cursor: pointer; font-family: 'Courier New'; }
+        button:hover { background: #0f0; color: #000; }
+        
+        #setup-screen { display: flex; flex-direction: column; align-items: center; height: 100vh; padding-top: 20px; }
+        .tabs { display: flex; gap: 5px; margin-bottom: 20px; align-items: center; }
+        .tab-btn.active { background: #0f0; color: #000; }
+        .add-btn { font-weight: bold; font-size: 18px; padding: 2px 12px; }
+
+        .setup-container { border: 2px solid #0f0; padding: 20px; width: 600px; box-shadow: 0 0 15px #0f0; }
+        .input-row { display: grid; grid-template-columns: 1fr 1fr 60px; gap: 10px; margin-bottom: 10px; }
+        #start-btn { margin-top: 30px; font-size: 20px; animation: blink 1s infinite; padding: 10px 20px; }
+        @keyframes blink { 50% { opacity: 0.5; } }
+
+        /* STYL GRY (FAMILIADA) */
+        #game-screen { display: none; width: 100vw; height: 100vh; position: relative; font-family: sans-serif; background: radial-gradient(circle, #003366, #000); color: white; }
+        #question { position: absolute; top: 20px; width: 100%; text-align: center; font-size: 32px; font-weight: bold; }
+        
+        .team { position: absolute; display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; padding: 10px; }
+        .team-score { font-size: 28px; color: gold; font-weight: bold; margin-top: 5px; }
+        .top-l { top: 60px; left: 40px; } .top-r { top: 60px; right: 40px; }
+        .bot-l { bottom: 60px; left: 40px; } .bot-r { bottom: 60px; right: 40px; }
+
+        .x-container { display: flex; flex-direction: column; gap: 5px; }
+        .x { color: #ffb6c1; font-size: 45px; font-weight: bold; cursor: pointer; line-height: 0.8; }
+        .x.active { color: red; text-shadow: 0 0 15px red; }
+        .x.faded { opacity: 0.2; }
+        .pkt-line { font-size: 14px; border-top: 2px solid white; margin-top: -5px; padding-top: 2px; text-align: center; width: 100%; }
+
+        .answers-grid { position: absolute; top: 180px; left: 50%; transform: translateX(-50%); display: grid; grid-template-columns: 320px 320px; grid-gap: 20px; }
+        .slot { height: 65px; perspective: 1000px; cursor: pointer; }
+        .card { width: 100%; height: 100%; position: relative; transition: transform 0.6s; transform-style: preserve-3d; }
+        .slot.open .card { transform: rotateY(180deg); }
+        .front, .back { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; display: flex; align-items: center; border: 3px solid #ccc; font-size: 22px; font-weight: bold; box-sizing: border-box; }
+        .front { background: linear-gradient(45deg, #222, #444); justify-content: center; }
+        .back { background: #eee; color: #000; transform: rotateY(180deg); justify-content: space-between; padding: 0 15px; }
+        .slot.faded .back span:not(.pts) { opacity: 0.2; }
+        .pts { background: #000; color: #fff; padding: 5px 10px; min-width: 40px; text-align: center; }
+    </style>
+</head>
+<body>
+
+<!-- EKRAN KONFIGURACJI -->
+<div id="setup-screen">
+    <h1 style="text-shadow: 0 0 10px #0f0;">CONFIGURATOR.SYS</h1>
+    <div class="tabs" id="tabs-container"></div>
+    <div class="setup-container">
+        <p>PYTANIE: <input type="text" id="edit-q" style="width: 80%;"></p>
+        <div id="edit-answers"></div>
+    </div>
+    <button id="start-btn" onclick="startGame()">START</button>
+</div>
+
+<!-- EKRAN GRY -->
+<div id="game-screen">
+    <div id="question"></div>
+    <div class="team top-l" onclick="addPoints(0)"><div class="x-container" id="xs-0"></div><div class="team-score" id="score-0">0</div></div>
+    <div class="team top-r" onclick="addPoints(1)"><div class="x-container" id="xs-1"></div><div class="team-score" id="score-1">0</div></div>
+    <div class="team bot-l" onclick="addPoints(2)"><div class="x-container" id="xs-2"></div><div class="team-score" id="score-2">0</div></div>
+    <div class="team bot-r" onclick="addPoints(3)"><div class="x-container" id="xs-3"></div><div class="team-score" id="score-3">0</div></div>
+    <div class="answers-grid" id="board"></div>
+</div>
+
+<script>
+    let gameData = [
+        { q: "Pytanie 1", a: [["ODP 1", 30]] },
+        { q: "Pytanie 2", a: [["ODP 1", 40]] },
+        { q: "Pytanie 3", a: [["ODP 1", 50]] }
+    ];
+
+    let currentEditIdx = 0;
+    let currentGameIdx = 0;
+    let pendingPoints = 0;
+    let teamScores = [0, 0, 0, 0];
+
+    function initSetup() {
+        const tabs = document.getElementById('tabs-container');
+        let html = '';
+        gameData.forEach((_, i) => {
+            html += `<button class="tab-btn ${i === currentEditIdx ? 'active' : ''}" onclick="changeTab(${i})">Q_${i+1}</button>`;
+        });
+        html += `<button class="add-btn" onclick="addNewQ()">+</button>`;
+        tabs.innerHTML = html;
+        loadEditFields();
+    }
+
+    function addNewQ() {
+        saveCurrentInputs();
+        gameData.push({ q: "Nowe pytanie", a: [] });
+        currentEditIdx = gameData.length - 1;
+        initSetup();
+    }
+
+    function changeTab(idx) {
+        saveCurrentInputs();
+        currentEditIdx = idx;
+        initSetup();
+    }
+
+    function loadEditFields() {
+        const data = gameData[currentEditIdx];
+        document.getElementById('edit-q').value = data.q;
+        const container = document.getElementById('edit-answers');
+        container.innerHTML = '<h3>ODPOWIEDZI:</h3>';
+        for (let i = 0; i < 5; i++) {
+            const valT = data.a[i] ? data.a[i][0] : '';
+            const valP = data.a[i] ? data.a[i][1] : '';
+            container.innerHTML += `
+                <div class="input-row">
+                    <input type="text" class="ans-t" value="${valT}" placeholder="Tekst">
+                    <input type="number" class="ans-p" value="${valP}" placeholder="Pkt">
+                </div>`;
+        }
+    }
+
+    function saveCurrentInputs() {
+        const q = document.getElementById('edit-q').value;
+        const texts = document.querySelectorAll('.ans-t');
+        const points = document.querySelectorAll('.ans-p');
+        gameData[currentEditIdx].q = q;
+        gameData[currentEditIdx].a = [];
+        texts.forEach((t, i) => {
+            if(t.value) gameData[currentEditIdx].a.push([t.value.toUpperCase(), parseInt(points[i].value) || 0]);
+        });
+    }
+
+    function startGame() {
+        saveCurrentInputs();
+        document.getElementById('setup-screen').style.display = 'none';
+        document.getElementById('game-screen').style.display = 'block';
+        initTeamX();
+        renderBoard();
+    }
+
+    function initTeamX() {
+        for(let i=0; i<4; i++) {
+            const container = document.getElementById(`xs-${i}`);
+            container.innerHTML = `
+                <div class="x" onclick="event.stopPropagation(); toggleX(this)">X</div>
+                <div class="x" onclick="event.stopPropagation(); toggleX(this)">X</div>
+                <div class="pkt-line">_____pkt</div>
+                <div class="x" onclick="event.stopPropagation(); toggleX(this)">X</div>`;
+        }
+    }
+
+    function renderBoard() {
+        const board = document.getElementById('board');
+        const qText = document.getElementById('question');
+        board.innerHTML = '';
+        const currentQ = gameData[currentGameIdx];
+        qText.innerText = currentQ.q;
+
+        for (let i = 0; i < 6; i++) {
+            const isLast = (i === 5);
+            const slotData = currentQ.a[i];
+            const slot = document.createElement('div');
+            slot.className = 'slot';
+            slot.innerHTML = `
+                <div class="card">
+                    <div class="front">${isLast ? 'DALEJ >' : (i + 1)}</div>
+                    <div class="back">
+                        <span>${slotData ? slotData[0] : '---'}</span>
+                        <span class="pts">${slotData ? slotData[1] : 0}</span>
+                    </div>
+                </div>`;
+            
+            if (isLast) {
+                slot.onclick = nextRound;
+            } else {
+                slot.onclick = () => {
+                    if(!slot.classList.contains('open')) {
+                        slot.classList.add('open');
+                        pendingPoints = slotData ? slotData[1] : 0;
+                        setTimeout(() => slot.classList.add('faded'), 600);
+                    }
+                };
+            }
+            board.appendChild(slot);
+        }
+    }
+
+    function addPoints(teamIdx) {
+        teamScores[teamIdx] += pendingPoints;
+        document.getElementById(`score-${teamIdx}`).innerText = teamScores[teamIdx];
+        pendingPoints = 0;
+    }
+
+    function toggleX(el) { el.classList.toggle('active'); }
+
+    function nextRound() {
+        if (currentGameIdx < gameData.length - 1) {
+            currentGameIdx++;
+            pendingPoints = 0;
+            document.querySelectorAll('.x').forEach(x => { 
+                if(x.classList.contains('active')) x.classList.add('faded');
+                x.classList.remove('active');
+            });
+            renderBoard();
+        } else {
+            alert("KONIEC GRY");
+            location.reload();
+        }
+    }
+
+    initSetup();
+</script>
+
+</body>
+</html>
